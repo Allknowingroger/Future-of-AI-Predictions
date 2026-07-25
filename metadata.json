@@ -1,5 +1,6 @@
 {
-  "name": " Future of AI: 130 Predictions",
+  "name": "Future of AI: 130 Predictions",
   "description": "An interactive exploration of AI predictions for 2026-2030, covering work, health, entertainment, and society. Features AI-generated expansions and visualizations.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": []
 }

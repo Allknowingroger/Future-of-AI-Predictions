@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Prediction, ChatMessage, SignalsResponse } from '../types';
 import { X, Sparkles, Image as ImageIcon, Loader2, MessageSquare, Globe, ArrowUpRight, Send } from 'lucide-react';
-import { expandPredictionDetails, generatePredictionImage, getPredictionSignals, createPredictionChat } from '../services/geminiService';
+import { expandPredictionDetails, generatePredictionImage, getPredictionSignals, sendPredictionChatMessage } from '../services/geminiService';
 import ReactMarkdown from 'react-markdown';
-import { Chat, GenerateContentResponse } from "@google/genai";
 
 interface PredictionModalProps {
   prediction: Prediction;
@@ -26,7 +25,6 @@ const PredictionModal: React.FC<PredictionModalProps> = ({ prediction, onClose, 
   const [signals, setSignals] = useState<SignalsResponse | null>(null);
   
   // Chat States
-  const [chatSession, setChatSession] = useState<Chat | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputMessage, setInputMessage] = useState('');
   const [isChatting, setIsLoadingChatting] = useState(false);
@@ -40,7 +38,6 @@ const PredictionModal: React.FC<PredictionModalProps> = ({ prediction, onClose, 
     // Reset tab states when prediction changes
     setSignals(null);
     setMessages([]);
-    setChatSession(null);
     setActiveTab('overview');
   }, [prediction.id]);
 
@@ -81,39 +78,20 @@ const PredictionModal: React.FC<PredictionModalProps> = ({ prediction, onClose, 
   };
 
   const handleSendMessage = async () => {
-    if (!inputMessage.trim()) return;
-    
-    let currentSession = chatSession;
-    if (!currentSession) {
-      currentSession = createPredictionChat(localPrediction);
-      setChatSession(currentSession);
-    }
+    if (!inputMessage.trim() || isChatting) return;
 
-    const newMsg: ChatMessage = { role: 'user', text: inputMessage };
-    setMessages(prev => [...prev, newMsg]);
+    const userMsg: ChatMessage = { role: 'user', text: inputMessage.trim() };
+    const historyForBackend = [...messages];
+    setMessages(prev => [...prev, userMsg]);
     setInputMessage('');
     setIsLoadingChatting(true);
 
     try {
-      const responseStream = await currentSession.sendMessageStream({ message: newMsg.text });
-      
-      let fullResponse = '';
-      setMessages(prev => [...prev, { role: 'model', text: '' }]);
-      
-      for await (const chunk of responseStream) {
-        const c = chunk as GenerateContentResponse;
-        if (c.text) {
-          fullResponse += c.text;
-          setMessages(prev => {
-            const newHistory = [...prev];
-            newHistory[newHistory.length - 1] = { role: 'model', text: fullResponse };
-            return newHistory;
-          });
-        }
-      }
+      const responseText = await sendPredictionChatMessage(localPrediction, userMsg.text, historyForBackend);
+      setMessages(prev => [...prev, { role: 'model', text: responseText }]);
     } catch (e) {
       console.error(e);
-      setMessages(prev => [...prev, { role: 'model', text: "Connection interrupted. Try again." }]);
+      setMessages(prev => [...prev, { role: 'model', text: "Connection interrupted. Please try again." }]);
     } finally {
       setIsLoadingChatting(false);
     }
